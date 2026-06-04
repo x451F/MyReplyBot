@@ -10,7 +10,7 @@ The bot is intentionally rules-based and owner-controlled:
 - `services/` contains deterministic matching, cooldown checks, and template rendering.
 - `db/` contains async SQLAlchemy models and repositories.
 - `PendingReply` stores the full private-message context needed for a later button click, while callback data only contains short IDs.
-- The MVP always uses suggest-only behavior. The `mode` column exists for future `auto` support, but auto-send is not enabled by default.
+- Rules can run in suggest-only mode or auto-reply mode. Auto-reply sends the first reply option automatically.
 
 When a `business_message` arrives, the bot finds the saved business connection, checks whether the owner is paused, matches active rules, enforces cooldown, creates a pending reply, and sends a control card to the owner. When the owner taps a reply button, the bot sends the selected text back to the original private chat with `business_connection_id`.
 
@@ -39,6 +39,8 @@ Tie-breaking for multiple matched rules: higher numeric `priority` wins. If prio
   - Delete rule
   - Edit keywords
   - Edit reply options
+  - Edit cooldown
+  - Switch between suggest-only and auto-reply mode
 - Unicode keyword matching with Ukrainian and English support.
 - Localized owner UI in English, Ukrainian, and French.
 - Per-rule, per-incoming-chat cooldown. Default: 30 minutes.
@@ -153,7 +155,7 @@ Use `/pause` to stop creating suggestions. Use `/resume` to turn processing back
 - It cannot read all Telegram chats unless the owner grants access through Telegram settings.
 - It cannot intercept a message before the owner sends it.
 - The MVP handles text messages only.
-- Auto-send mode is not enabled by default for safety.
+- Auto-reply mode is available, but new rules should use it only when the first reply option is safe to send automatically.
 - Exact BotFather and Telegram Business menu names may vary depending on Telegram rollout.
 - SQLite startup table creation is used instead of Alembic migrations for MVP simplicity.
 

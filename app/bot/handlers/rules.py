@@ -31,6 +31,7 @@ class AddRuleState(StatesGroup):
 class EditRuleState(StatesGroup):
     keywords = State()
     replies = State()
+    cooldown = State()
 
 
 async def _ensure_owner(message: Message, session: AsyncSession) -> Owner | None:
@@ -52,6 +53,9 @@ async def _owner_language(session: AsyncSession, owner_user_id: int) -> str | No
 def _format_rule(rule: Rule, language_code: str | None = None) -> str:
     status_key = "rule_status_active" if rule.is_active else "rule_status_disabled"
     status = t(language_code, status_key)
+    status_icon = "✅" if rule.is_active else "⏸"
+    mode_key = "mode_auto" if rule.mode == "auto" else "mode_suggest"
+    mode_icon = "🤖" if rule.mode == "auto" else "👀"
     keywords = ", ".join(rule.keywords) or "-"
     replies = "\n".join(f"{index + 1}. {reply}" for index, reply in enumerate(rule.replies))
     return t(
@@ -60,7 +64,9 @@ def _format_rule(rule: Rule, language_code: str | None = None) -> str:
         id=rule.id,
         name=rule.name,
         status=status,
-        mode=rule.mode,
+        status_icon=status_icon,
+        mode_label=t(language_code, mode_key),
+        mode_icon=mode_icon,
         priority=rule.priority,
         cooldown_minutes=rule.cooldown_seconds // 60,
         keywords=keywords,
@@ -193,7 +199,7 @@ async def add_rule_mode(callback: CallbackQuery, state: FSMContext, session: Asy
         await callback.answer()
         return
     selected_mode = (callback.data or "").split(":", maxsplit=1)[1]
-    mode = "suggest"
+    mode = selected_mode if selected_mode in {"suggest", "auto"} else "suggest"
     data = await state.get_data()
     language_code = str(
         data.get("language_code")
@@ -209,7 +215,7 @@ async def add_rule_mode(callback: CallbackQuery, state: FSMContext, session: Asy
     await state.clear()
     note = "\n\n" + t(language_code, "auto_note")
     text = f"{t(language_code, 'saved_rule')}\n\n{_format_rule(rule, language_code)}"
-    if selected_mode == "auto":
+    if mode == "auto":
         text += note
     if callback.message:
         await callback.message.answer(text, reply_markup=rule_detail_keyboard(rule, language_code))
@@ -253,6 +259,28 @@ async def toggle_rule(callback: CallbackQuery, session: AsyncSession) -> None:
             reply_markup=rule_detail_keyboard(rule, language_code),
         )
     await callback.answer()
+
+
+@router.callback_query(F.data.startswith("rule_toggle_mode:"))
+async def toggle_rule_mode(callback: CallbackQuery, session: AsyncSession) -> None:
+    if callback.message is None:
+        await callback.answer()
+        return
+    language_code = await _owner_language(session, callback.from_user.id)
+    rule_id = int((callback.data or "").split(":", maxsplit=1)[1])
+    repo = RuleRepository(session)
+    rule = await repo.get_for_owner(callback.from_user.id, rule_id)
+    if rule is None:
+        await callback.answer(t(language_code, "rule_not_found"), show_alert=True)
+        return
+    next_mode = "suggest" if rule.mode == "auto" else "auto"
+    rule = await repo.update_mode(callback.from_user.id, rule_id, next_mode)
+    if rule is not None:
+        await callback.message.edit_text(
+            _format_rule(rule, language_code),
+            reply_markup=rule_detail_keyboard(rule, language_code),
+        )
+    await callback.answer(t(language_code, "mode_updated"))
 
 
 @router.callback_query(F.data.startswith("rule_delete:"))
@@ -352,6 +380,60 @@ async def edit_replies_finish(message: Message, state: FSMContext, session: Asyn
         return
     await message.answer(
         t(owner.language_code, "replies_updated")
+        + "\n\n"
+        + _format_rule(rule, owner.language_code),
+        reply_markup=rule_detail_keyboard(rule, owner.language_code),
+    )
+
+
+@router.callback_query(F.data.startswith("rule_edit_cooldown:"))
+async def edit_cooldown_start(
+    callback: CallbackQuery,
+    state: FSMContext,
+    session: AsyncSession,
+) -> None:
+    language_code = await _owner_language(session, callback.from_user.id)
+    rule_id = int((callback.data or "").split(":", maxsplit=1)[1])
+    await state.update_data(rule_id=rule_id, language_code=language_code)
+    await state.set_state(EditRuleState.cooldown)
+    if callback.message:
+        await callback.message.answer(t(language_code, "ask_new_cooldown"))
+    await callback.answer()
+
+
+@router.message(EditRuleState.cooldown)
+async def edit_cooldown_finish(
+    message: Message,
+    state: FSMContext,
+    session: AsyncSession,
+) -> None:
+    owner = await _ensure_owner(message, session)
+    if owner is None:
+        return
+
+    raw_value = (message.text or "").strip()
+    try:
+        cooldown_minutes = int(raw_value)
+    except ValueError:
+        await message.answer(t(owner.language_code, "invalid_cooldown"))
+        return
+
+    if cooldown_minutes < 0 or cooldown_minutes > 10080:
+        await message.answer(t(owner.language_code, "invalid_cooldown"))
+        return
+
+    data = await state.get_data()
+    rule = await RuleRepository(session).update_cooldown(
+        owner.telegram_user_id,
+        int(data["rule_id"]),
+        cooldown_minutes * 60,
+    )
+    await state.clear()
+    if rule is None:
+        await message.answer(t(owner.language_code, "rule_not_found"))
+        return
+    await message.answer(
+        t(owner.language_code, "cooldown_updated")
         + "\n\n"
         + _format_rule(rule, owner.language_code),
         reply_markup=rule_detail_keyboard(rule, owner.language_code),

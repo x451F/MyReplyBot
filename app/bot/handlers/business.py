@@ -21,6 +21,7 @@ from app.bot.i18n import t
 from app.bot.keyboards.replies import reply_options_keyboard
 from app.bot.services.cooldown import CooldownService
 from app.bot.services.rule_matcher import RuleMatcher
+from app.bot.services.template_renderer import TemplateRenderer
 
 logger = logging.getLogger(__name__)
 router = Router(name=__name__)
@@ -180,6 +181,76 @@ async def business_message(message: Message, bot: Bot, session: AsyncSession) ->
         return
 
     sender_name = _display_name(message.from_user)
+    control_chat_id = connection.user_chat_id or connection.owner_user_id
+
+    if match.rule.mode == "auto":
+        selected_template = match.rule.replies[0]
+        rendered = TemplateRenderer().render(
+            selected_template,
+            sender_name=sender_name,
+            message_text=message.text,
+            rule_name=match.rule.name,
+        )
+        try:
+            await bot.send_message(
+                chat_id=message.chat.id,
+                text=rendered,
+                business_connection_id=connection_id,
+            )
+        except TelegramAPIError as exc:
+            logger.warning(
+                "Failed to auto-send owner_user_id=%s rule_id=%s error=%s",
+                connection.owner_user_id,
+                match.rule.id,
+                exc.__class__.__name__,
+            )
+            try:
+                await bot.send_message(
+                    chat_id=control_chat_id,
+                    text=t(
+                        language_code,
+                        "send_failed",
+                        error=exc.__class__.__name__,
+                    ),
+                )
+            except TelegramAPIError:
+                logger.warning(
+                    "Failed to notify owner about auto-send failure owner_user_id=%s",
+                    connection.owner_user_id,
+                )
+            return
+
+        await trigger_repo.create(
+            owner_user_id=connection.owner_user_id,
+            rule_id=match.rule.id,
+            original_chat_id=message.chat.id,
+            original_message_id=message.message_id,
+            business_connection_id=connection_id,
+        )
+        try:
+            await bot.send_message(
+                chat_id=control_chat_id,
+                text=t(
+                    language_code,
+                    "auto_sent_card",
+                    rule=match.rule.name,
+                    sender=sender_name or t(language_code, "unknown_sender"),
+                    reply=_truncate(rendered, limit=900),
+                ),
+            )
+        except TelegramAPIError:
+            logger.warning(
+                "Failed to notify owner about auto-send owner_user_id=%s rule_id=%s",
+                connection.owner_user_id,
+                match.rule.id,
+            )
+        logger.info(
+            "Auto-reply sent owner_user_id=%s rule_id=%s",
+            connection.owner_user_id,
+            match.rule.id,
+        )
+        return
+
     pending_repo = PendingReplyRepository(session)
     pending = await pending_repo.create(
         owner_user_id=connection.owner_user_id,
@@ -192,7 +263,6 @@ async def business_message(message: Message, bot: Bot, session: AsyncSession) ->
         sender_display_name=sender_name,
     )
 
-    control_chat_id = connection.user_chat_id or connection.owner_user_id
     card = t(
         language_code,
         "suggestion_card",

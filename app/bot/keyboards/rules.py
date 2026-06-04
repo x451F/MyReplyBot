@@ -79,6 +79,18 @@ def rule_detail_keyboard(rule: Rule, language_code: str | None = None) -> Inline
             ],
             [
                 InlineKeyboardButton(
+                    text=t(language_code, "inline_edit_cooldown"),
+                    callback_data=f"rule_edit_cooldown:{rule.id}",
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    text=t(language_code, "inline_switch_mode"),
+                    callback_data=f"rule_toggle_mode:{rule.id}",
+                )
+            ],
+            [
+                InlineKeyboardButton(
                     text=t(language_code, "inline_delete"),
                     callback_data=f"rule_delete:{rule.id}",
                 )

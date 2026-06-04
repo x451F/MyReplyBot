@@ -147,6 +147,14 @@ class RuleRepository:
         await self.session.flush()
         return rule
 
+    async def update_mode(self, owner_user_id: int, rule_id: int, mode: str) -> Rule | None:
+        rule = await self.get_for_owner(owner_user_id, rule_id)
+        if rule is None:
+            return None
+        rule.mode = mode
+        await self.session.flush()
+        return rule
+
     async def update_keywords(
         self,
         owner_user_id: int,

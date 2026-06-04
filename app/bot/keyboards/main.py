@@ -11,9 +11,9 @@ from app.bot.i18n import SUPPORTED_LANGUAGES, t
 
 
 LANGUAGE_LABELS = {
-    "en": "English",
-    "uk": "Українська",
-    "fr": "Français",
+    "en": "🇬🇧 English",
+    "uk": "🇺🇦 Українська",
+    "fr": "🇫🇷 Français",
 }
 
 
