@@ -17,6 +17,7 @@ from app.bot.db.repositories import (
     RuleRepository,
     TriggerLogRepository,
 )
+from app.bot.i18n import t
 from app.bot.keyboards.replies import reply_options_keyboard
 from app.bot.services.cooldown import CooldownService
 from app.bot.services.rule_matcher import RuleMatcher
@@ -67,6 +68,7 @@ async def _hydrate_missing_connection(
         telegram_user_id=connection.user.id,
         first_name=connection.user.first_name,
         username=connection.user.username,
+        language_code=connection.user.language_code,
     )
     return await BusinessConnectionRepository(session).upsert(
         business_connection_id=connection.id,
@@ -88,6 +90,7 @@ async def business_connection(
         telegram_user_id=connection.user.id,
         first_name=connection.user.first_name,
         username=connection.user.username,
+        language_code=connection.user.language_code,
     )
     await BusinessConnectionRepository(session).upsert(
         business_connection_id=connection.id,
@@ -154,6 +157,7 @@ async def business_message(message: Message, bot: Bot, session: AsyncSession) ->
     if owner is None or owner.is_paused:
         logger.info("Owner paused or missing owner_user_id=%s", connection.owner_user_id)
         return
+    language_code = owner.language_code
 
     rules = await RuleRepository(session).list_for_owner(connection.owner_user_id, active_only=True)
     match = RuleMatcher().match(message.text, rules)
@@ -189,17 +193,22 @@ async def business_message(message: Message, bot: Bot, session: AsyncSession) ->
     )
 
     control_chat_id = connection.user_chat_id or connection.owner_user_id
-    card = (
-        f"Triggered rule: {match.rule.name}\n"
-        f"Sender: {sender_name or 'Unknown'}\n\n"
-        f"Original message:\n{_truncate(message.text)}\n\n"
-        "Choose a reply:"
+    card = t(
+        language_code,
+        "suggestion_card",
+        rule=match.rule.name,
+        sender=sender_name or t(language_code, "unknown_sender"),
+        message=_truncate(message.text),
     )
     try:
         sent = await bot.send_message(
             chat_id=control_chat_id,
             text=card,
-            reply_markup=reply_options_keyboard(pending.id, pending.reply_options),
+            reply_markup=reply_options_keyboard(
+                pending.id,
+                pending.reply_options,
+                language_code,
+            ),
         )
     except TelegramAPIError as exc:
         logger.warning(

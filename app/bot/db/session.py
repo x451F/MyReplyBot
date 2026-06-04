@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -24,6 +25,16 @@ def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessi
 async def init_db(engine: AsyncEngine) -> None:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        if conn.dialect.name == "sqlite":
+            columns = await conn.execute(text("PRAGMA table_info(owners)"))
+            column_names = {row[1] for row in columns}
+            if "language_code" not in column_names:
+                await conn.execute(
+                    text(
+                        "ALTER TABLE owners "
+                        "ADD COLUMN language_code VARCHAR(10) NOT NULL DEFAULT 'en'"
+                    )
+                )
 
 
 @asynccontextmanager

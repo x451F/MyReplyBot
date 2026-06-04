@@ -7,6 +7,7 @@ from sqlalchemy import delete, desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.bot.db.models import BusinessConnection, Owner, PendingReply, Rule, TriggerLog
+from app.bot.i18n import normalize_language_code
 
 
 class OwnerRepository:
@@ -18,6 +19,7 @@ class OwnerRepository:
         telegram_user_id: int,
         first_name: str | None,
         username: str | None,
+        language_code: str | None = None,
     ) -> Owner:
         owner = await self.get(telegram_user_id)
         if owner is None:
@@ -25,6 +27,7 @@ class OwnerRepository:
                 telegram_user_id=telegram_user_id,
                 first_name=first_name,
                 username=username,
+                language_code=normalize_language_code(language_code),
             )
             self.session.add(owner)
         else:
@@ -44,6 +47,19 @@ class OwnerRepository:
         else:
             owner.is_paused = is_paused
         await self.session.flush()
+
+    async def set_language(self, telegram_user_id: int, language_code: str) -> Owner:
+        owner = await self.get(telegram_user_id)
+        if owner is None:
+            owner = Owner(
+                telegram_user_id=telegram_user_id,
+                language_code=normalize_language_code(language_code),
+            )
+            self.session.add(owner)
+        else:
+            owner.language_code = normalize_language_code(language_code)
+        await self.session.flush()
+        return owner
 
 
 class BusinessConnectionRepository:
@@ -154,6 +170,19 @@ class RuleRepository:
         if rule is None:
             return None
         rule.replies = replies
+        await self.session.flush()
+        return rule
+
+    async def update_cooldown(
+        self,
+        owner_user_id: int,
+        rule_id: int,
+        cooldown_seconds: int,
+    ) -> Rule | None:
+        rule = await self.get_for_owner(owner_user_id, rule_id)
+        if rule is None:
+            return None
+        rule.cooldown_seconds = cooldown_seconds
         await self.session.flush()
         return rule
 

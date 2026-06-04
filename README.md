@@ -25,6 +25,7 @@ Tie-breaking for multiple matched rules: higher numeric `priority` wins. If prio
   - `/start`
   - `/help`
   - `/rules`
+  - `/language`
   - `/privacy`
   - `/pause`
   - `/resume`
@@ -39,6 +40,7 @@ Tie-breaking for multiple matched rules: higher numeric `priority` wins. If prio
   - Edit keywords
   - Edit reply options
 - Unicode keyword matching with Ukrainian and English support.
+- Localized owner UI in English, Ukrainian, and French.
 - Per-rule, per-incoming-chat cooldown. Default: 30 minutes.
 - Safe reply placeholders:
   - `{name}` - sender display name
@@ -123,20 +125,21 @@ docker run --rm --env-file .env -v "$PWD/data:/app/data" private-reply-rules-ass
 ## Basic Test Flow
 
 1. Start the bot with `/start` from the owner Telegram account.
-2. Run `/seed_demo_rules`.
-3. Open `/rules` and review the created rules.
-4. Connect the bot in Telegram Business/Profile automation settings.
-5. From another Telegram account, send the owner a private message such as `Hi, how much does it cost?`
-6. The owner should receive a control message in the bot chat with reply buttons.
-7. Tap a reply button.
-8. The bot sends that selected reply into the original private chat using `business_connection_id`.
+2. Optional: run `/language` and choose English, Ukrainian, or French.
+3. Run `/seed_demo_rules`.
+4. Open `/rules` and review the created rules.
+5. Connect the bot in Telegram Business/Profile automation settings.
+6. From another Telegram account, send the owner a private message such as `Hi, how much does it cost?`
+7. The owner should receive a control message in the bot chat with reply buttons.
+8. Tap a reply button.
+9. The bot sends that selected reply into the original private chat using `business_connection_id`.
 
 ## Privacy Behavior
 
 This bot handles private messages, so it keeps logging conservative:
 
 - Full incoming private message texts are not logged at INFO level.
-- Stored owner data: Telegram user ID, first name, username, pause status.
+- Stored owner data: Telegram user ID, first name, username, language, pause status.
 - Stored business data: business connection ID, owner user ID, owner bot-chat ID if available, enabled status, rights if Telegram provides them.
 - Stored rule data: names, keywords, reply templates, status, priority, cooldown.
 - Stored pending reply data: original private chat ID, original message ID, business connection ID, incoming text, sender display name, reply options snapshot, status.
